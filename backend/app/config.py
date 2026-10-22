@@ -47,6 +47,11 @@ class Settings:
     )
     mail_mode: str = os.getenv("MAIL_MODE", "ses")
     smtp_host: str = os.getenv("SMTP_HOST", "mailpit")
+    upload_bucket: str = os.getenv("UPLOAD_BUCKET", "")
+    upload_endpoint: str = os.getenv("UPLOAD_ENDPOINT", "")
+    upload_public_endpoint: str = os.getenv("UPLOAD_PUBLIC_ENDPOINT", "")
+    upload_access_key: str = os.getenv("UPLOAD_ACCESS_KEY", "")
+    upload_secret_key: str = os.getenv("UPLOAD_SECRET_KEY", "")
     smtp_port: int = int(os.getenv("SMTP_PORT", "1025"))
 
 

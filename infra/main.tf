@@ -366,6 +366,7 @@ locals {
     APP_ORIGIN             = "https://${var.domain}",
     AWS_REGION             = var.region,
     TRUST_GATEWAY          = "true",
+    UPLOAD_BUCKET          = aws_s3_bucket.attachments.id,
     MAIL_MODE              = "ses",
     SES_FROM_EMAIL         = var.ses_from_email,
     GOOGLE_CLIENT_ID       = var.google_client_id,
@@ -696,4 +697,75 @@ resource "aws_cloudwatch_metric_alarm" "db_storage" {
   threshold           = 5368709120
   comparison_operator = "LessThanThreshold"
   alarm_description   = "Less than 5 GiB free database storage. Connect an incident SNS topic."
+}
+
+
+resource "aws_s3_bucket" "attachments" {
+  bucket_prefix = "${var.name}-attachments-"
+}
+resource "aws_s3_bucket_public_access_block" "attachments" {
+  bucket                  = aws_s3_bucket.attachments.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+resource "aws_s3_bucket_server_side_encryption_configuration" "attachments" {
+  bucket = aws_s3_bucket.attachments.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+resource "aws_s3_bucket_cors_configuration" "attachments" {
+  bucket = aws_s3_bucket.attachments.id
+  cors_rule {
+    allowed_origins = ["https://${var.domain}"]
+    allowed_methods = ["PUT"]
+    allowed_headers = ["content-type", "if-none-match"]
+    expose_headers  = ["ETag"]
+    max_age_seconds = 300
+  }
+}
+resource "aws_s3_bucket_lifecycle_configuration" "attachments" {
+  bucket = aws_s3_bucket.attachments.id
+  rule {
+    id     = "expire-attachments"
+    status = "Enabled"
+    filter {
+      prefix = "attachments/"
+    }
+    expiration {
+      days = 2
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+}
+resource "aws_s3_bucket_policy" "attachments" {
+  bucket = aws_s3_bucket.attachments.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "RequireTLS"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource  = [aws_s3_bucket.attachments.arn, "${aws_s3_bucket.attachments.arn}/*"]
+      Condition = { Bool = { "aws:SecureTransport" = "false" } }
+    }]
+  })
+}
+resource "aws_iam_role_policy" "attachments" {
+  role = aws_iam_role.task["api"].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+      Resource = "${aws_s3_bucket.attachments.arn}/attachments/*"
+    }]
+  })
 }

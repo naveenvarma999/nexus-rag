@@ -13,12 +13,23 @@ from .db import (
     LoginSession,
     Audit,
     Lease,
+    Attachment,
 )
 from .mail import Outbox
 
 
 def run():
     now = time.time()
+    # Run with the API role; objects also have a two-day bucket lifecycle backstop.
+    from .attachments import storage
+    from .config import settings
+    if settings.upload_bucket:
+        with SessionLocal() as db:
+            rows = list(db.scalars(select(Attachment).where(Attachment.expires < now).limit(1000)))
+        for row in rows:
+            storage().delete_object(Bucket=settings.upload_bucket, Key=row.storage_key)
+            with SessionLocal.begin() as db:
+                db.execute(delete(Attachment).where(Attachment.id == row.id))
     with SessionLocal.begin() as db:
         db.execute(delete(TokenBucket).where(TokenBucket.expires < now))
         db.execute(delete(Rate).where(Rate.expires < now))

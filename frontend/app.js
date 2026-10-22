@@ -6,6 +6,8 @@ const state = {
   history: [],
   docs: [],
   answer: null,
+  attachment: null,
+  uploading: false,
   config: {},
   auth: "login",
   email: "",
@@ -175,6 +177,7 @@ async function showApp() {
   root.querySelectorAll("[data-view]").forEach(
     (b) =>
       (b.onclick = () => {
+        if (state.uploading) { toast("Wait for the upload or cancel it first."); return; }
         state.view = b.dataset.view;
         renderView();
       }),
@@ -183,6 +186,8 @@ async function showApp() {
     try {
       await post("/auth/logout", {});
       state.user = null;
+      if(state.attachment?.preview)URL.revokeObjectURL(state.attachment.preview);
+      state.attachment=null;
       state.answer = null;
       state.history = [];
       state.docs = [];
@@ -239,52 +244,51 @@ function answerHTML(a) {
   return `<article class="answer"><h3>${esc(a.question)}</h3><div class="answer-body">${esc(a.answer)}</div><div class="sources">${a.sources.length} source excerpts${a.sources.map((s, i) => `<details><summary>[${i + 1}] ${esc(s.title)} · excerpt ${s.chunk + 1}</summary><p>${esc(s.text)}</p></details>`).join("")}</div></article>`;
 }
 function renderChat() {
-  const ready = state.docs.filter((d) => d.status === "ready").length;
+  const ready = state.docs.filter(d => d.status === "ready").length;
   const w = root.querySelector("#workspace");
-  w.innerHTML = `<div class="welcome"><div class="mini-mark" aria-hidden="true">✧</div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>What would you like to discover?</h1><p class="subtle">Ask your documents. Get answers with a source.</p></div>${!state.config.ai_configured ? '<p class="notice">AI search needs an AWS Bedrock model configured by your administrator.</p>' : ""}${!ready ? '<p class="notice">Add a document and wait for indexing to finish to start a conversation. <button class="quiet" id="go-docs">Open my documents →</button></p>' : ""}<div class="cards">${[
-    ["✦", "Summarize the key ideas in my documents."],
-    ["⌘", "What are the most important decisions?"],
-    ["↗", "Which actions should I take next?"],
-  ]
-    .map(
-      ([icon, q]) =>
-        `<button class="suggestion" data-question="${esc(q)}"><span>${icon}</span>${q}</button>`,
-    )
-    .join(
-      "",
-    )}</div><div id="answers">${state.answer ? answerHTML(state.answer) : ""}</div><form class="composer" id="ask-form"><label class="hidden" for="question">Your question</label><textarea id="question" required minlength="2" maxlength="2000" placeholder="Ask anything about your documents…"></textarea><div class="compose-bottom"><span>${ready} ready document${ready === 1 ? "" : "s"} · Private to you</span><button class="primary" type="submit" ${!ready ? "disabled" : ""}>Ask Nexus ↑</button></div><div id="ask-error" class="error" role="alert"></div></form><p class="small-note">AI answers can be incomplete. Open the sources to check important details.</p>`;
-  w.querySelector("#go-docs")?.addEventListener("click", () => {
-    state.view = "documents";
-    renderView();
-  });
-  w.querySelectorAll("[data-question]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        w.querySelector("#question").value = b.dataset.question;
-        w.querySelector("#question").focus();
-      }),
-  );
-  w.querySelector("#ask-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const b = e.currentTarget.querySelector("button");
-    b.disabled = true;
-    b.textContent = "Searching…";
-    w.querySelector("#ask-error").textContent = "";
-    try {
-      state.answer = await api("/chat", {
-        method: "POST",
-        body: JSON.stringify({ question: w.querySelector("#question").value }),
-      });
-      w.querySelector("#answers").innerHTML = answerHTML(state.answer);
-      w.querySelector("#question").value = "";
-    } catch (err) {
-      if (state.user) w.querySelector("#ask-error").textContent = err.message;
-    } finally {
-      b.disabled = false;
-      b.textContent = "Ask Nexus ↑";
-    }
+  w.innerHTML = `<div class="welcome"><div class="mini-mark" aria-hidden="true">✧</div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE SPACE</p><h1>What would you like to discover?</h1><p class="subtle">Attach a file and ask your question in one place.</p></div>
+  ${!state.config.ai_configured ? '<p class="notice">Configure an AWS Bedrock model to generate answers. Image questions require a vision-capable model.</p>' : ""}
+  <div id="answers">${state.answer ? answerHTML(state.answer) : ""}</div>
+  <form class="composer" id="ask-form"><label class="hidden" for="question">Your question</label><textarea id="question" required minlength="2" maxlength="2000" placeholder="Ask about your document or image…"></textarea>
+  <input class="hidden" id="chat-file" type="file" accept=".txt,.md,.pdf,.png,.jpg,.jpeg,.webp" aria-label="Choose attachment">
+  <div id="attachment-card" aria-live="polite"></div>
+  <div class="compose-bottom"><button type="button" id="attach-file" aria-label="Attach a document or image">＋ Attach file</button><button class="primary" type="submit">Ask Nexus ↑</button></div>
+  <p class="small-note">PDF, TXT, Markdown, PNG, JPEG or WebP · maximum 50 MB per file · one attachment at a time</p><p class="small-note" id="scope-note"></p>
+  <div id="ask-error" class="error" role="alert"></div></form><p class="small-note">Attachments expire after 24 hours. Large or complex files may need splitting. Check source excerpts before relying on an answer.</p>`;
+  const input=w.querySelector("#chat-file"),send=w.querySelector('[type="submit"]'),attach=w.querySelector("#attach-file");
+  const error=w.querySelector("#ask-error");
+  function update(){
+    send.disabled=state.uploading||(!ready&&!state.attachment);
+    attach.disabled=state.uploading||!!state.attachment||!state.config.uploads_configured;
+    w.querySelector("#scope-note").textContent=state.attachment?"Answering from the attached file only.":`${ready} indexed documents available. Attach a file to focus the question.`;
+    if(!state.config.uploads_configured)w.querySelector("#scope-note").textContent+=" Attachment storage needs configuration.";
+    const a=state.attachment;
+    w.querySelector("#attachment-card").innerHTML=a?`<div class="attachment-card">${a.preview?`<img src="${esc(a.preview)}" alt="Selected attachment">`:"<span>▤</span>"}<div><strong>${esc(a.name)}</strong><small>${(a.size/1000000).toFixed(2)} MB · Ready</small></div><button type="button" id="remove-attachment" aria-label="Remove attachment">×</button></div>`:"";
+    w.querySelector("#remove-attachment")?.addEventListener("click",async()=>{try{await api("/attachments/"+a.id,{method:"DELETE"});if(a.preview)URL.revokeObjectURL(a.preview);state.attachment=null;input.value="";update();}catch(e){error.textContent=e.message;}});
+  }
+  attach.onclick=()=>input.click();
+  input.onchange=async()=>{
+    const f=input.files[0];if(!f)return;error.textContent="";
+    if(!/\.(txt|md|pdf|png|jpe?g|webp)$/i.test(f.name)||f.size<1||f.size>50000000){error.textContent="Choose a supported, non-empty file up to 50 MB (50,000,000 bytes).";input.value="";return;}
+    state.uploading=true;update();let id;
+    try{
+      const upload=await api("/attachments/init",{method:"POST",body:JSON.stringify({name:f.name,size:f.size})});id=upload.id;
+      const card=w.querySelector("#attachment-card");card.innerHTML=`<div class="attachment-card"><div><strong>${esc(f.name)}</strong><small id="upload-status">Uploading…</small><progress max="100" value="0" aria-label="Upload progress"></progress></div><button type="button" id="cancel-file">Cancel</button></div>`;
+      await new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open("PUT",upload.url);Object.entries(upload.headers).forEach(([k,v])=>x.setRequestHeader(k,v));x.timeout=600000;x.upload.onprogress=e=>{if(e.lengthComputable){const n=Math.round(e.loaded/e.total*100);card.querySelector("progress").value=n;card.querySelector("#upload-status").textContent=`Uploading ${n}%`;}};x.onload=()=>x.status>=200&&x.status<300?resolve():reject(Error("Upload failed. Attach the file again."));x.onerror=()=>reject(Error("Network error during upload."));x.ontimeout=()=>reject(Error("Upload timed out."));x.onabort=()=>reject(Error("Upload cancelled."));card.querySelector("#cancel-file").onclick=()=>x.abort();x.send(f);});
+      await api("/attachments/"+id+"/complete",{method:"POST"});
+      state.attachment={id,name:f.name,size:f.size,preview:f.type.startsWith("image/")?URL.createObjectURL(f):""};
+    }catch(e){if(id)await api("/attachments/"+id,{method:"DELETE"}).catch(()=>{});error.textContent=e.message;}finally{state.uploading=false;input.value="";update();}
   };
+  w.querySelector("#ask-form").onsubmit=async e=>{
+    e.preventDefault();send.disabled=true;attach.disabled=true;send.textContent="Reading sources…";error.textContent="";
+    const remove=w.querySelector("#remove-attachment");if(remove)remove.disabled=true;
+    try{const path=state.attachment?"/attachments/"+state.attachment.id+"/query":"/chat";
+      state.answer=await api(path,{method:"POST",body:JSON.stringify({question:w.querySelector("#question").value})});
+      w.querySelector("#answers").innerHTML=answerHTML(state.answer);
+    }catch(e){error.textContent=e.message;}finally{send.textContent="Ask Nexus ↑";update();}
+  };update();
 }
+
 function docsHTML() {
   return state.docs.length
     ? state.docs
@@ -332,7 +336,7 @@ async function refreshDocs() {
 }
 function renderDocuments() {
   const w = root.querySelector("#workspace");
-  w.innerHTML = `<div class="page-heading"><div><p class="eyebrow">YOUR SOURCES</p><h2>My documents</h2><p class="subtle">The context behind every answer. Visible only to you.</p></div><button class="primary" id="show-upload">+ Add document</button></div><form id="upload-form" class="upload hidden"><h3>Add a document</h3><label for="file">Text or Markdown file (optional)</label><input id="file" type="file" accept=".txt,.md,text/plain,text/markdown"><label for="doc-title">Document title</label><input id="doc-title" required maxlength="160" placeholder="e.g. Product launch notes"><label for="doc-text">Document text · up to 20,000 characters</label><textarea id="doc-text" required minlength="20" maxlength="20000" placeholder="Paste your document here…"></textarea><div id="upload-error" class="error" role="alert"></div><div class="actions"><button class="primary" type="submit">Add to workspace</button><button id="cancel-upload" type="button">Cancel</button></div></form><div id="doc-list">${docsHTML()}</div>`;
+  w.innerHTML = `<div class="page-heading"><div><p class="eyebrow">YOUR SOURCES</p><h2>My documents</h2><p class="subtle">For PDFs and images up to 50 MB, use Attach file in Ask Nexus. This library stores pasted text.</p></div><button class="primary" id="show-upload">+ Add document</button></div><form id="upload-form" class="upload hidden"><h3>Add a document</h3><label for="file">Text or Markdown file (optional)</label><input id="file" type="file" accept=".txt,.md,text/plain,text/markdown"><label for="doc-title">Document title</label><input id="doc-title" required maxlength="160" placeholder="e.g. Product launch notes"><label for="doc-text">Document text · up to 20,000 characters</label><textarea id="doc-text" required minlength="20" maxlength="20000" placeholder="Paste your document here…"></textarea><div id="upload-error" class="error" role="alert"></div><div class="actions"><button class="primary" type="submit">Add to workspace</button><button id="cancel-upload" type="button">Cancel</button></div></form><div id="doc-list">${docsHTML()}</div>`;
   w.querySelector("#show-upload").onclick = () => {
     w.querySelector("#upload-form").classList.remove("hidden");
     w.querySelector("#doc-title").focus();

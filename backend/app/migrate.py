@@ -69,7 +69,7 @@ def provision_role(connection, prefix, allowed_prefix, tables):
 
 
 def install_rls(connection, index_role=None):
-    for table in ("documents", "chunks", "search_history"):
+    for table in ("documents", "chunks", "search_history", "attachments"):
         connection.execute(text(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY"))
         connection.execute(text(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY"))
         connection.execute(text(f"DROP POLICY IF EXISTS owner_isolation ON {table}"))
@@ -78,7 +78,7 @@ def install_rls(connection, index_role=None):
                 f"CREATE POLICY owner_isolation ON {table} USING (user_id = current_setting('app.user_id', true)) WITH CHECK (user_id = current_setting('app.user_id', true))"
             )
         )
-        if table != "search_history" and index_role:
+        if table in ("documents", "chunks") and index_role:
             connection.execute(text(f"DROP POLICY IF EXISTS index_worker ON {table}"))
             statement = sql.SQL(
                 "CREATE POLICY index_worker ON {} TO {} USING (true) WITH CHECK (true)"
@@ -117,6 +117,8 @@ def migrate():
             connection.execute(text("UPDATE login_sessions SET revoked=true"))
             connection.execute(text("UPDATE access_tokens SET blacklisted=true"))
             connection.execute(text("INSERT INTO schema_versions (version) VALUES (2)"))
+        if not connection.execute(text("SELECT 1 FROM schema_versions WHERE version=3")).scalar():
+            connection.execute(text("INSERT INTO schema_versions (version) VALUES (3)"))
         if pg:
             connection.execute(
                 text(

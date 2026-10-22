@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from .config import settings
 from .db import engine
 from .security import rate, digest
-from . import auth, google, rag, account
+from . import auth, google, rag, account, attachments
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -100,7 +100,7 @@ async def gateway(request: Request, call_next):
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "same-origin",
             "X-Frame-Options": "DENY",
-            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' " + attachments.storage_origin() + "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
             "Cache-Control": "no-store",
             "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
         }
@@ -148,9 +148,12 @@ def config():
     return {
         "google_enabled": bool(settings.google_id and settings.google_secret),
         "ai_configured": bool(settings.chat_model),
+        "uploads_configured": bool(settings.upload_bucket),
+        "max_upload_bytes": 50_000_000,
     }
 
 
+app.include_router(attachments.router)
 app.include_router(account.router)
 app.include_router(auth.router)
 app.include_router(google.router)
