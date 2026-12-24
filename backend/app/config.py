@@ -45,6 +45,8 @@ class Settings:
     embedding_model: str = os.getenv(
         "BEDROCK_EMBED_MODEL_ID", "amazon.titan-embed-text-v2:0"
     )
+    input_price: float = float(os.getenv("CHAT_INPUT_PRICE_PER_MILLION") or 0)
+    output_price: float = float(os.getenv("CHAT_OUTPUT_PRICE_PER_MILLION") or 0)
     retrieval_mode: str = os.getenv("RETRIEVAL_MODE", "hybrid")
     mail_mode: str = os.getenv("MAIL_MODE", "ses")
     smtp_host: str = os.getenv("SMTP_HOST", "mailpit")

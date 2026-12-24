@@ -156,6 +156,23 @@ class History(Base):
     created: Mapped[float] = mapped_column(Float, default=time.time)
 
 
+class AnswerMetric(Base):
+    __tablename__ = "answer_metrics"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(8))
+    model: Mapped[str] = mapped_column(String(200), default="")
+    embed_ms: Mapped[int | None] = mapped_column(Integer)
+    search_ms: Mapped[int | None] = mapped_column(Integer)
+    generate_ms: Mapped[int | None] = mapped_column(Integer)
+    total_ms: Mapped[int] = mapped_column(Integer)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    rating: Mapped[str | None] = mapped_column(String(4))
+    created: Mapped[float] = mapped_column(Float, default=time.time)
+
+
 class OAuthState(Base):
     __tablename__ = "oauth_states"
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)

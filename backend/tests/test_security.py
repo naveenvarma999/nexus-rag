@@ -283,7 +283,7 @@ def test_rag_isolation_and_indexer(client, monkeypatch):
     vector = [1.0] + [0.0] * 1023
     monkeypatch.setattr(indexer, "embed", lambda _: vector)
     monkeypatch.setattr(rag, "embed", lambda _: vector)
-    monkeypatch.setattr(rag, "generate", lambda q, s: "Grounded answer [1]")
+    monkeypatch.setattr(rag, "generate", lambda q, s: ("Grounded answer [1]", {}))
     signup(client)
     login(client)
     r = client.post(

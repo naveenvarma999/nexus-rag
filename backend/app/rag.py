@@ -6,12 +6,13 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select, delete, func
 from .config import settings
-from .db import SessionLocal, Document, Chunk, History, Lease, user_transaction
+from .db import AnswerMetric, SessionLocal, Document, Chunk, History, Lease, user_transaction
 from .security import current, rate, gate
 
 router = APIRouter(prefix="/api")
 
 
+from .metrics import measured
 from .providers import embed, generate
 from .retrieval import TOP_K, search
 
@@ -129,9 +130,10 @@ def remove(document_id: str, request: Request):
 @router.post("/chat")
 def chat(body: Question, request: Request):
     user = current(request)
-    with capacity(user.id):
-        vector = embed(body.question)
-        with user_transaction(user.id) as db:
+    with capacity(user.id), measured(user.id, "library") as measurement:
+        with measurement.step("embed"):
+            vector = embed(body.question)
+        with measurement.step("search"), user_transaction(user.id) as db:
             query = (
                 select(Chunk, Document.title)
                 .join(Document, Document.id == Chunk.document_id)
@@ -165,10 +167,15 @@ def chat(body: Question, request: Request):
             ]
         if not sources:
             raise HTTPException(400, "Add a document before asking a question.")
-        answer = generate(body.question, sources)
+        with measurement.step("generate"):
+            answer, measurement.usage = generate(body.question, sources)
         with user_transaction(user.id) as db:
             item = History(
-                user_id=user.id, question=body.question, answer=answer, sources=sources
+                id=measurement.answer_id,
+                user_id=user.id,
+                question=body.question,
+                answer=answer,
+                sources=sources,
             )
             db.add(item)
             db.flush()
@@ -185,9 +192,17 @@ def chat(body: Question, request: Request):
 def history(request: Request):
     user = current(request)
     with user_transaction(user.id) as db:
+        ratings = dict(
+            db.execute(
+                select(AnswerMetric.id, AnswerMetric.rating).where(
+                    AnswerMetric.user_id == user.id, AnswerMetric.rating.is_not(None)
+                )
+            ).all()
+        )
         return [
             {
                 "id": h.id,
+                "rating": ratings.get(h.id),
                 "question": h.question,
                 "answer": h.answer,
                 "sources": h.sources,

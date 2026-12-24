@@ -69,7 +69,13 @@ def provision_role(connection, prefix, allowed_prefix, tables):
 
 
 def install_rls(connection, index_role=None):
-    for table in ("documents", "chunks", "search_history", "attachments"):
+    for table in (
+        "documents",
+        "chunks",
+        "search_history",
+        "attachments",
+        "answer_metrics",
+    ):
         connection.execute(text(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY"))
         connection.execute(text(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY"))
         connection.execute(text(f"DROP POLICY IF EXISTS owner_isolation ON {table}"))
@@ -119,6 +125,9 @@ def migrate():
             connection.execute(text("INSERT INTO schema_versions (version) VALUES (2)"))
         if not connection.execute(text("SELECT 1 FROM schema_versions WHERE version=3")).scalar():
             connection.execute(text("INSERT INTO schema_versions (version) VALUES (3)"))
+        # Version 4 only adds the answer_metrics table, which create_all made above.
+        if not connection.execute(text("SELECT 1 FROM schema_versions WHERE version=4")).scalar():
+            connection.execute(text("INSERT INTO schema_versions (version) VALUES (4)"))
         if pg:
             connection.execute(
                 text(

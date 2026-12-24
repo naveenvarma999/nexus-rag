@@ -65,6 +65,7 @@ The amount of text sent to the model stayed about the same. These numbers use a 
 | Rate limiting | Shared PostgreSQL token buckets with continuous refill plus account locks; `429` and `Retry-After` |
 | RAG | Durable background text/Markdown ingestion; Bedrock Titan embeddings; hybrid pgvector and keyword retrieval; Bedrock Converse answers with source excerpts |
 | Private data | Ownership filters plus forced PostgreSQL RLS; identity set per transaction; separate index/mail DB roles |
+| Quality and usage | Per-user dashboard of answer time, failures, tokens, estimated cost and thumbs up/down; stores numbers only, never question or document text |
 | History | Latest 100 saved questions and answers shown; user can clear all history |
 | AWS | Terraform for HTTP API Gateway → private ALB → ECS Fargate; RDS PostgreSQL Multi-AZ; IAM, Secrets Manager, WAF, autoscaling and CloudWatch |
 

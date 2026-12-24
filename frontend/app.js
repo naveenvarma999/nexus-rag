@@ -173,7 +173,7 @@ function renderAuth(message = "") {
 }
 async function showApp() {
   clearInterval(poll);
-  root.innerHTML = `<div class="shell"><aside class="sidebar"><div class="brand"><span class="mark">✦</span>nexus</div><nav class="nav" aria-label="Main navigation"><button data-view="chat">✧ &nbsp; Ask Nexus</button><button data-view="documents">▤ &nbsp; My documents</button><button data-view="history">↶ &nbsp; Search history</button><button data-view="security">⚿ &nbsp; Account security</button></nav><div class="account"><span class="badge">PRIVATE WORKSPACE</span><strong>${esc(state.user.name)}</strong><span class="subtle">${esc(state.user.email)}</span><br><button class="quiet" id="logout">Sign out ↗</button></div></aside><main class="main"><header class="topbar"><span id="breadcrumb">Workspace / Ask Nexus</span><button class="quiet" id="mobile-logout">Sign out</button></header><section class="workspace" id="workspace"></section></main></div>`;
+  root.innerHTML = `<div class="shell"><aside class="sidebar"><div class="brand"><span class="mark">✦</span>nexus</div><nav class="nav" aria-label="Main navigation"><button data-view="chat">✧ &nbsp; Ask Nexus</button><button data-view="documents">▤ &nbsp; My documents</button><button data-view="history">↶ &nbsp; Search history</button><button data-view="quality">▦ &nbsp; Quality and usage</button><button data-view="security">⚿ &nbsp; Account security</button></nav><div class="account"><span class="badge">PRIVATE WORKSPACE</span><strong>${esc(state.user.name)}</strong><span class="subtle">${esc(state.user.email)}</span><br><button class="quiet" id="logout">Sign out ↗</button></div></aside><main class="main"><header class="topbar"><span id="breadcrumb">Workspace / Ask Nexus</span><button class="quiet" id="mobile-logout">Sign out</button></header><section class="workspace" id="workspace"></section></main></div>`;
   root.querySelectorAll("[data-view]").forEach(
     (b) =>
       (b.onclick = () => {
@@ -214,6 +214,7 @@ async function renderView() {
       chat: "Ask Nexus",
       documents: "My documents",
       history: "Search history",
+      quality: "Quality and usage",
       security: "Account security",
     }[state.view];
   const w = root.querySelector("#workspace");
@@ -231,6 +232,9 @@ async function renderView() {
     if (state.view === "security") {
       await renderSecurity();
     }
+    if (state.view === "quality") {
+      renderQuality(await api("/metrics"));
+    }
     if (state.view === "history") {
       state.history = await api("/history");
       renderHistory();
@@ -241,7 +245,61 @@ async function renderView() {
   }
 }
 function answerHTML(a) {
-  return `<article class="answer"><h3>${esc(a.question)}</h3><div class="answer-body">${esc(a.answer)}</div><div class="sources">${a.sources.length} source excerpts${a.sources.map((s, i) => `<details><summary>[${i + 1}] ${esc(s.title)} · excerpt ${s.chunk + 1}</summary><p>${esc(s.text)}</p></details>`).join("")}</div></article>`;
+  return `<article class="answer"><h3>${esc(a.question)}</h3><div class="answer-body">${esc(a.answer)}</div><div class="sources">${a.sources.length} source excerpts${a.sources.map((s, i) => `<details><summary>[${i + 1}] ${esc(s.title)} · excerpt ${s.chunk + 1}</summary><p>${esc(s.text)}</p></details>`).join("")}</div><div class="rating" role="group" aria-label="Rate this answer"><span>Was this answer right?</span><button type="button" data-rate="up" aria-pressed="${a.rating === "up"}">👍 Yes</button><button type="button" data-rate="down" aria-pressed="${a.rating === "down"}">👎 No</button></div></article>`;
+}
+function bindRating() {
+  root.querySelectorAll("[data-rate]").forEach(
+    (b) =>
+      (b.onclick = async () => {
+        const answer = state.answer;
+        // Pressing the chosen button again removes the rating.
+        const rating = answer.rating === b.dataset.rate ? null : b.dataset.rate;
+        try {
+          await api("/answers/" + encodeURIComponent(answer.id) + "/feedback", {
+            method: "PUT",
+            body: JSON.stringify({ rating }),
+          });
+          answer.rating = rating;
+          if (state.answer === answer)
+            root
+              .querySelectorAll("[data-rate]")
+              .forEach((x) =>
+                x.setAttribute("aria-pressed", x.dataset.rate === rating),
+              );
+        } catch (e) {
+          toast(e.message);
+        }
+      }),
+  );
+}
+const seconds = (ms) => (ms == null ? "–" : ms < 950 ? ms + " ms" : (ms / 1000).toFixed(1) + " s");
+function renderQuality(m) {
+  const w = root.querySelector("#workspace"),
+    s = m.summary,
+    rated = s.up + s.down;
+  const tile = (label, value, note) =>
+    `<div class="tile-stat"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
+  const heading = `<div class="page-heading"><div><p class="eyebrow">YOUR LAST 30 DAYS</p><h2>Quality and usage</h2><p class="subtle">How fast, how reliable and how useful your answers were.</p></div></div>`;
+  if (!s.questions) {
+    w.innerHTML =
+      heading +
+      '<div class="empty">Ask your first question and its numbers will appear here.</div>';
+    return;
+  }
+  const steps = [
+    ["Understand the question", m.steps.embed],
+    ["Search your documents", m.steps.search],
+    ["Write the answer", m.steps.generate],
+  ].filter(([, ms]) => ms != null);
+  const longest = Math.max(1, ...steps.map(([, ms]) => ms));
+  w.innerHTML =
+    heading +
+    `<div class="tiles">${tile("Questions", s.questions.toLocaleString(), s.errors ? `${s.errors} failed` : "None failed")}${tile("Marked right", rated ? Math.round((s.up / rated) * 100) + "%" : "–", rated ? `${s.up} of ${rated} rated` : "No ratings yet")}${tile("Typical time", seconds(s.median_ms), `95% took ${seconds(s.p95_ms)} or less`)}${tile("Estimated cost", s.cost_usd == null ? "–" : "$" + (s.cost_usd < 0.01 && s.cost_usd > 0 ? s.cost_usd.toFixed(4) : s.cost_usd.toFixed(2)), s.cost_usd == null ? "Set model prices to see this" : "Chat model only")}</div>` +
+    (steps.length
+      ? `<h3 class="section-title">Typical time for each step</h3>${steps.map(([name, ms]) => `<div class="step"><span>${name}</span><progress max="${longest}" value="${ms}" aria-label="${name}"></progress><span>${seconds(ms)}</span></div>`).join("")}`
+      : "") +
+    `<h3 class="section-title">By day</h3><div class="table-scroll"><table><thead><tr><th>Day (UTC)</th><th>Questions</th><th>Failed</th><th>Typical time</th><th>Tokens in</th><th>Tokens out</th><th>Right</th><th>Wrong</th></tr></thead><tbody>${m.days.map((d) => `<tr><td>${esc(d.day)}</td><td>${d.questions}</td><td>${d.errors}</td><td>${seconds(d.median_ms)}</td><td>${d.input_tokens.toLocaleString()}</td><td>${d.output_tokens.toLocaleString()}</td><td>${d.up}</td><td>${d.down}</td></tr>`).join("")}</tbody></table></div>` +
+    `<h3 class="section-title">Answers you marked wrong</h3>${m.disliked.length ? `<ul class="wrong">${m.disliked.map((d) => `<li>${d.question ? esc(d.question) : "Question text not kept (attachment or cleared history)"}</li>`).join("")}</ul>` : '<p class="subtle">None. Rate answers in Ask Nexus to track them here.</p>'}`;
 }
 function renderChat() {
   const ready = state.docs.filter(d => d.status === "ready").length;
@@ -284,9 +342,9 @@ function renderChat() {
     const remove=w.querySelector("#remove-attachment");if(remove)remove.disabled=true;
     try{const path=state.attachment?"/attachments/"+state.attachment.id+"/query":"/chat";
       state.answer=await api(path,{method:"POST",body:JSON.stringify({question:w.querySelector("#question").value})});
-      w.querySelector("#answers").innerHTML=answerHTML(state.answer);
+      w.querySelector("#answers").innerHTML=answerHTML(state.answer);bindRating();
     }catch(e){error.textContent=e.message;}finally{send.textContent="Ask Nexus ↑";update();}
-  };update();
+  };update();bindRating();
 }
 
 function docsHTML() {

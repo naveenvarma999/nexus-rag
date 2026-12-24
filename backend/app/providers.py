@@ -90,6 +90,14 @@ def embed(text):
         return json.loads(response["body"].read())["embedding"]
 
 
+def read_reply(response):
+    """Return the answer text and the token counts Bedrock reports for it."""
+    text = "".join(
+        p.get("text", "") for p in response["output"]["message"]["content"]
+    )
+    return text, response.get("usage", {})
+
+
 def generate(question, sources):
     if not settings.chat_model:
         raise HTTPException(
@@ -118,6 +126,4 @@ def generate(question, sources):
             ],
             inferenceConfig={"maxTokens": 1200, "temperature": 0.1},
         )
-        return "".join(
-            p.get("text", "") for p in response["output"]["message"]["content"]
-        )
+        return read_reply(response)

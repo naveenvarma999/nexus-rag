@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from .config import settings
 from .db import engine
 from .security import rate, digest
-from . import auth, google, rag, account, attachments
+from . import auth, google, rag, account, attachments, metrics
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -158,6 +158,7 @@ app.include_router(account.router)
 app.include_router(auth.router)
 app.include_router(google.router)
 app.include_router(rag.router)
+app.include_router(metrics.router)
 frontend = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../frontend"))
 app.mount("/assets", StaticFiles(directory=frontend), name="assets")
 

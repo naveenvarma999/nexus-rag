@@ -86,6 +86,12 @@ Documents are text/Markdown, limited to 20,000 characters and 100 documents/acco
 
 Vector search compares every chunk of the current user exactly. The approximate HNSW index still exists but is deliberately not used, because filtering it to one user can lose results, and the document limits keep each user's set small. Keyword search takes roughly 0.2 seconds for a full account. There is no reranking model. `RETRIEVAL_MODE=vector` turns keyword search off. Measurements are in EVALUATION.md. Saved source excerpts remain in history when the source document is removed; users can clear history. Define retention/account-erasure requirements before launch.
 
+## Answer metrics and feedback
+
+Each question that reaches the AI pipeline saves one `answer_metrics` row: time for the embed, search and generate steps, total time, chat tokens reported by Bedrock, success or failure, and an optional rating. It never stores question, answer or document text. User mistakes (4xx) are not counted; provider and server failures are. If saving a metric fails, the user still gets the answer. The table uses forced RLS like other user data, so each person sees only their own numbers.
+
+Estimated cost appears after setting `CHAT_INPUT_PRICE_PER_MILLION` and `CHAT_OUTPUT_PRICE_PER_MILLION`. It covers the chat model only, not embeddings. Clearing history keeps the numbers but removes the question text. Limits: there is no all-users view for operators, no automatic alert when ratings drop, and no automatic deletion of old rows.
+
 ## Operations and remaining validation
 
 Request metadata logs include a generated request ID, route template, response status and elapsed time, without query strings, cookies, credentials or document content. The same ID is returned in `X-Request-ID`. This supports correlation, not full distributed tracing. CloudWatch handles logs, gateway metrics and task metrics; alarms include unhealthy API targets and low database storage. Incident notification and queue dashboards still need account setup.

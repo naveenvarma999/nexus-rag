@@ -61,7 +61,7 @@ def test_owner_isolation_and_grounded_query(client,storage,monkeypatch):
     client.post(f"/api/attachments/{id}/complete")
     def answer(question,sources):
         assert sources and "cobalt" in sources[0]["text"]
-        return "The launch code is cobalt [1]."
+        return "The launch code is cobalt [1].", {}
     monkeypatch.setattr(attachments,"generate",answer)
     r=client.post(f"/api/attachments/{id}/query",json={"question":"What is the launch code?"})
     assert r.status_code==200,r.text
