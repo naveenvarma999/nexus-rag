@@ -5,9 +5,9 @@
 
 Ask questions about your own documents and get answers that show their sources. Built with FastAPI, PostgreSQL with pgvector, and Amazon Bedrock.
 
-![An answer with its source excerpts](docs/images/answer.png)
+![Asking a question, checking the source behind the answer, rating it, then opening the quality page](docs/images/demo.gif)
 
-*Demo data with a simulated AI model.*
+*The real app running on made-up data with a simulated AI model.*
 
 ## Results
 
