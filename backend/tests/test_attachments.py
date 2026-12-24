@@ -87,3 +87,18 @@ def test_image_and_invalid_file_parser(tmp_path):
     assert parse(str(p),"image/png","What colour?")["image"]
     p.write_bytes(b"not a PDF")
     with pytest.raises(ValueError): parse(str(p),"application/pdf","What?")
+
+
+def test_valid_pdf_text_and_page_label(tmp_path):
+    stream=b"BT /F1 12 Tf 72 720 Td (The launch code is cobalt.) Tj ET"
+    objects=[b"<</Type/Catalog/Pages 2 0 R>>",b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream"%(len(stream),stream),b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    data=b"%PDF-1.4\n";offsets=[]
+    for n,body in enumerate(objects,1):
+        offsets.append(len(data));data+=b"%d 0 obj\n%s\nendobj\n"%(n,body)
+    xref=len(data);data+=b"xref\n0 6\n0000000000 65535 f \n"+b"".join(b"%010d 00000 n \n"%o for o in offsets)
+    data+=b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF"%xref
+    p=tmp_path/"notes.pdf";p.write_bytes(data)
+    passage=parse(str(p),"application/pdf","launch code")["passages"][0]["text"]
+    assert passage.startswith("Page 1\n") and "The launch code is cobalt." in passage
