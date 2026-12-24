@@ -53,8 +53,7 @@ flowchart LR
 2. **Ask a question.** The app ranks that user's chunks by meaning and by keywords, and merges the two lists.
 3. **Get an answer.** The best eight chunks go to the model, which is told to answer only from them and cite its sources.
 
-Files attached to a single question (PDF, image or text, up to 50 MB) take a simpler path with keyword matching only.
-
+Files attached to a single question (up to 50 MB) take a simpler path: PDFs and text use keyword matching, and images go straight to the model.
 ## Run it locally
 
 You need Docker and Python 3.12 or later.
