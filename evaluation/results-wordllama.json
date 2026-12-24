@@ -1,0 +1,116 @@
+{
+  "embedder": "wordllama",
+  "split": "test",
+  "questions": 1000,
+  "articles": 24,
+  "results": [
+    {
+      "chunks": "fixed 1200",
+      "search": "vector",
+      "k": 5,
+      "stored_chunks": 1653,
+      "context_chars": 5787,
+      "recall": 0.731,
+      "mrr": 0.554,
+      "recall_reworded": 0.607,
+      "recall_change_95": [
+        0.0,
+        0.0
+      ],
+      "median_ms": {
+        "vector": 9,
+        "keyword": 217
+      }
+    },
+    {
+      "chunks": "fixed 1200",
+      "search": "keyword",
+      "k": 5,
+      "stored_chunks": 1653,
+      "context_chars": 5787,
+      "recall": 0.922,
+      "mrr": 0.833,
+      "recall_reworded": 0.805,
+      "recall_change_95": [
+        0.157,
+        0.221
+      ],
+      "median_ms": {
+        "vector": 9,
+        "keyword": 217
+      }
+    },
+    {
+      "chunks": "fixed 1200",
+      "search": "hybrid",
+      "k": 5,
+      "stored_chunks": 1653,
+      "context_chars": 5787,
+      "recall": 0.887,
+      "mrr": 0.73,
+      "recall_reworded": 0.796,
+      "recall_change_95": [
+        0.127,
+        0.183
+      ],
+      "median_ms": {
+        "vector": 9,
+        "keyword": 217
+      }
+    },
+    {
+      "chunks": "app",
+      "search": "vector",
+      "k": 8,
+      "stored_chunks": 2446,
+      "context_chars": 5554,
+      "recall": 0.811,
+      "mrr": 0.603,
+      "recall_reworded": 0.718,
+      "recall_change_95": [
+        0.06,
+        0.098
+      ],
+      "median_ms": {
+        "vector": 10,
+        "keyword": 169
+      }
+    },
+    {
+      "chunks": "app",
+      "search": "keyword",
+      "k": 8,
+      "stored_chunks": 2446,
+      "context_chars": 5554,
+      "recall": 0.947,
+      "mrr": 0.845,
+      "recall_reworded": 0.871,
+      "recall_change_95": [
+        0.182,
+        0.246
+      ],
+      "median_ms": {
+        "vector": 10,
+        "keyword": 169
+      }
+    },
+    {
+      "chunks": "app",
+      "search": "hybrid",
+      "k": 8,
+      "stored_chunks": 2446,
+      "context_chars": 5554,
+      "recall": 0.935,
+      "mrr": 0.758,
+      "recall_reworded": 0.871,
+      "recall_change_95": [
+        0.174,
+        0.232
+      ],
+      "median_ms": {
+        "vector": 10,
+        "keyword": 169
+      }
+    }
+  ]
+}

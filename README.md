@@ -25,7 +25,7 @@ docker compose up --build
 
 Open **http://localhost:8000**. The first startup runs the schema migration before the API and workers start. Open **http://localhost:8025** for the development email inbox. Signup and password-reset codes appear there; local SMTP does not deliver to real customers. Use `localhost` consistently, because the origin check intentionally rejects `127.0.0.1` as a different origin.
 
-For real document embedding and answers, edit `.env` with AWS credentials for local development and a Bedrock Converse model or inference-profile ID enabled in your region. ECS uses IAM task roles instead of static AWS keys. Authentication works without an AI model. Document ingestion will show a failed status if the embedding provider is unavailable; remove and re-upload after fixing configuration.
+For real document embedding and answers, edit `.env` with AWS credentials for local development and a Bedrock Converse model or inference-profile ID enabled in your region. ECS uses IAM task roles instead of static AWS keys. Authentication works without an AI model. If the embedding provider is unavailable or not configured, documents stay queued and retry for up to 24 hours after upload, then use the normal five attempts.
 
 To stop containers while keeping your database:
 
@@ -34,6 +34,17 @@ docker compose down
 ```
 
 Do not use `down -v` unless you intend to delete all local data.
+
+## Retrieval quality
+
+Measured on 1,000 held-out SQuAD questions over 102 documents, using the app's own search code:
+
+| Setup | Recall | MRR |
+|---|---|---|
+| Original: 1,200-character chunks, vector search | 0.731 | 0.554 |
+| Now: 800-character sentence chunks, hybrid search | **0.935** | **0.758** |
+
+The amount of text sent to the model stayed about the same. These numbers use a small offline embedding model, not Amazon Titan, and a benchmark that favours keyword search. Method, failed ideas and limits: [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## What is implemented
 
@@ -52,7 +63,7 @@ Do not use `down -v` unless you intend to delete all local data.
 | Request security | Same-origin mutations, CSRF token bound to session, strict CSP, production secure cookies, bounded request body |
 | Email | Encrypted transactional database outbox; SES worker with bounded retries; no public endpoint exposes OTPs |
 | Rate limiting | Shared PostgreSQL token buckets with continuous refill plus account locks; `429` and `Retry-After` |
-| RAG | Durable background text/Markdown ingestion; Bedrock Titan embeddings; PostgreSQL pgvector retrieval; Bedrock Converse answers with source excerpts |
+| RAG | Durable background text/Markdown ingestion; Bedrock Titan embeddings; hybrid pgvector and keyword retrieval; Bedrock Converse answers with source excerpts |
 | Private data | Ownership filters plus forced PostgreSQL RLS; identity set per transaction; separate index/mail DB roles |
 | History | Latest 100 saved questions and answers shown; user can clear all history |
 | AWS | Terraform for HTTP API Gateway → private ALB → ECS Fargate; RDS PostgreSQL Multi-AZ; IAM, Secrets Manager, WAF, autoscaling and CloudWatch |
@@ -64,6 +75,7 @@ Read [docs/AWS.md](docs/AWS.md) for cloud deployment and [docs/DESIGN.md](docs/D
 - `frontend/`: responsive HTML, CSS and browser JavaScript. No frontend build step or token storage in localStorage.
 - `backend/app/`: FastAPI application, authentication, provider integrations, ingestion and email workers, migration and cleanup commands.
 - `backend/tests/`: authentication, isolation and PostgreSQL concurrency tests.
+- `evaluation/`: retrieval quality measurement and saved results.
 - `infra/`: AWS Terraform configuration and example values.
 - `.github/workflows/`: CI using an isolated PostgreSQL/pgvector test database.
 - `docs/`: AWS setup, security/architecture rationale and verification results.

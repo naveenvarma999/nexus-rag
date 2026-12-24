@@ -3,10 +3,13 @@
 import logging, time, secrets
 from sqlalchemy import select, update, or_, and_
 from .db import SessionLocal, Document, Chunk, uid
-from .providers import embed
+from .chunking import split_text
+from .providers import embed, is_provider_fault
 
 MAX_ATTEMPTS = 5
 LEASE_SECONDS = 300
+OUTAGE_RETRY_SECONDS = 30
+OUTAGE_GRACE_SECONDS = 86400
 
 
 def claim():
@@ -58,7 +61,7 @@ def heartbeat(job):
         return result.rowcount == 1
 
 
-def finish(job, chunks=None):
+def finish(job, chunks=None, provider_fault=False):
     with SessionLocal.begin() as db:
         row = db.scalar(
             select(Document)
@@ -84,6 +87,13 @@ def finish(job, chunks=None):
                 )
             row.status = "ready"
             row.content = ""
+        elif provider_fault and time.time() - row.created < OUTAGE_GRACE_SECONDS:
+            # Not the document's fault: wait without using up an attempt.
+            row.status = "pending"
+            row.attempts -= 1
+            row.next_attempt = (
+                time.time() + OUTAGE_RETRY_SECONDS + secrets.randbelow(10)
+            )
         elif row.attempts >= MAX_ATTEMPTS:
             row.status = "failed"
             row.content = ""
@@ -103,14 +113,13 @@ def run_once():
         return False
     chunks = []
     try:
-        for start in range(0, len(job["content"]), 1000):
+        for _, text in split_text(job["content"]):
             if not heartbeat(job):
                 return True
-            text = job["content"][start : start + 1200]
             chunks.append((text, embed(text)))
         finish(job, chunks)
     except Exception as exc:
-        finish(job)
+        finish(job, provider_fault=is_provider_fault(exc))
         logging.error(
             "index_failed document=%s attempt=%s error=%s",
             job["id"],

@@ -13,6 +13,7 @@ router = APIRouter(prefix="/api")
 
 
 from .providers import embed, generate
+from .retrieval import TOP_K, search
 
 
 @contextmanager
@@ -141,9 +142,7 @@ def chat(body: Question, request: Request):
                 )
             )
             if db.bind.dialect.name == "postgresql":
-                rows = db.execute(
-                    query.order_by(Chunk.embedding.cosine_distance(vector)).limit(5)
-                ).all()
+                rows = search(db, user.id, body.question, vector)
             else:
 
                 def cosine(row):
@@ -154,7 +153,7 @@ def chat(body: Question, request: Request):
                         or 1
                     )
 
-                rows = sorted(db.execute(query).all(), key=cosine, reverse=True)[:5]
+                rows = sorted(db.execute(query).all(), key=cosine, reverse=True)[:TOP_K]
             sources = [
                 {
                     "document_id": c.document_id,

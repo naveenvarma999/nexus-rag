@@ -45,6 +45,7 @@ class Settings:
     embedding_model: str = os.getenv(
         "BEDROCK_EMBED_MODEL_ID", "amazon.titan-embed-text-v2:0"
     )
+    retrieval_mode: str = os.getenv("RETRIEVAL_MODE", "hybrid")
     mail_mode: str = os.getenv("MAIL_MODE", "ses")
     smtp_host: str = os.getenv("SMTP_HOST", "mailpit")
     upload_bucket: str = os.getenv("UPLOAD_BUCKET", "")
@@ -66,6 +67,8 @@ if settings.environment == "production":
     if not settings.database_url.startswith("postgresql"):
         raise RuntimeError("Production requires PostgreSQL")
 
+if settings.retrieval_mode not in ("hybrid", "vector"):
+    raise RuntimeError("RETRIEVAL_MODE must be hybrid or vector")
 if settings.idle_seconds < 60 or settings.max_sessions < 1:
     raise RuntimeError("Invalid session policy")
 jwt_keys = (

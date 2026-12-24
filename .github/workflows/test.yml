@@ -24,3 +24,9 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+psycopg://nexus:test-only@localhost:5432/nexus_test
       - run: node --check frontend/app.js
+      - name: Retrieval quality gate
+        run: |
+          pip install -r evaluation/requirements.txt
+          python evaluation/run.py --split tune --questions 200 --min-recall 0.85
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://nexus:test-only@localhost:5432/nexus_test
