@@ -8,12 +8,12 @@ The application API receives only metadata. The browser uploads bytes directly t
 
 Text and PDF questions use eight keyword-ranked excerpts across the file; this is bounded lexical retrieval rather than the indexed library's vector search. It does not guarantee whole-document summary coverage. Text-based PDFs support up to 500 pages and ten million extracted characters. Encrypted PDFs are rejected. Scanned PDFs need OCR; upload a page as an image instead. Images support up to 40 megapixels and are resized to 1568 pixels before analysis. A vision-capable Bedrock chat model is required. Parser subprocesses have a 35-second timeout and Linux memory/CPU limits. Valid upload size does not guarantee a complex file can be processed. There is no malware-scanning service in this release.
 
-Attachments become inaccessible after 24 hours. S3/MinIO lifecycle removes stored objects after two days (object-store expiration is asynchronous). Removed originals are deleted immediately, with a tombstone preventing API access if a still-valid signed upload is replayed. Administrators may run the existing cleanup task using a database maintenance role capable of reading expired attachment rows; normal API RLS intentionally prevents cross-user cleanup.
+Attachments become inaccessible after 24 hours. On AWS, an S3 lifecycle rule removes stored objects after two days (object-store expiration is asynchronous). Locally, expired files stay on your disk until you run `docker compose run --rm api python -m app.cleanup`. Removed originals are deleted immediately, with a tombstone preventing API access if a still-valid signed upload is replayed. Administrators may run the existing cleanup task using a database maintenance role capable of reading expired attachment rows; normal API RLS intentionally prevents cross-user cleanup.
 
 ## Update an existing local project
 
 1. Back up your existing project. Extract the supplied V3 ZIP and copy its project contents into your existing `nexus-rag` folder. Preserve your own `.env` and `.git` folder. Do not run Git commands from Downloads.
-2. Add these LOCAL DEVELOPMENT values to your existing `.env` (use the matching MinIO values in compose.yaml):
+2. Add these LOCAL DEVELOPMENT values to your existing `.env` (use the matching storage values in compose.yaml):
 
 ```dotenv
 UPLOAD_BUCKET=nexus-attachments
@@ -28,13 +28,13 @@ These local credentials are only for the loopback-bound development container. D
 3. Run from your existing `nexus-rag` folder:
 
 ```powershell
-docker compose up -d db storage storage-init
+docker compose up -d db storage
 docker compose build
 docker compose run --rm migrate
 docker compose up -d
 ```
 
-4. Open http://localhost:8000, sign in, choose **Ask Nexus → + Attach file**, wait for Ready, enter a question and submit. If storage is still starting, retry once `storage-init` has completed. AI calls require your Bedrock credentials/model access; local MinIO only provides storage.
+4. Open http://localhost:8000, sign in, choose **Ask Nexus → + Attach file**, wait for Ready, enter a question and submit. If storage is still starting, wait a few seconds and retry. AI calls require your Bedrock credentials/model access; local SeaweedFS only provides storage.
 
 ## AWS
 

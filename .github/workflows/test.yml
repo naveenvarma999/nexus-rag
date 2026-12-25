@@ -1,5 +1,9 @@
 name: Verify backend
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -30,3 +34,36 @@ jobs:
           python evaluation/run.py --split tune --questions 200 --min-recall 0.85
         env:
           TEST_DATABASE_URL: postgresql+psycopg://nexus:test-only@localhost:5432/nexus_test
+
+  local-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the app exactly as the README says
+        run: |
+          python3 scripts/setup.py
+          docker compose up --build --detach
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8000/health
+      - name: Upload to local storage with the app's own settings
+        run: |
+          docker compose exec -T api python - <<'PY'
+          import time, urllib.request
+          from app.attachments import storage
+          from app.config import settings
+          target = {"Bucket": settings.upload_bucket, "Key": "ci/check.txt"}
+          s3 = storage()
+          for attempt in range(30):
+              try:
+                  s3.head_bucket(Bucket=settings.upload_bucket)
+                  break
+              except Exception:
+                  time.sleep(2)
+          url = s3.generate_presigned_url("put_object", Params={**target, "ContentLength": 5})
+          urllib.request.urlopen(urllib.request.Request(url, data=b"hello", method="PUT"))
+          assert s3.get_object(**target)["Body"].read() == b"hello"
+          print("Local storage works")
+          PY
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail 60

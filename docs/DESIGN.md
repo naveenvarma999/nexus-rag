@@ -92,6 +92,10 @@ Each question that reaches the AI pipeline saves one `answer_metrics` row: time 
 
 Estimated cost appears after setting `CHAT_INPUT_PRICE_PER_MILLION` and `CHAT_OUTPUT_PRICE_PER_MILLION`. It covers the chat model only, not embeddings. Clearing history keeps the numbers but removes the question text. Limits: there is no all-users view for operators, no automatic alert when ratings drop, and no automatic deletion of old rows.
 
+## Local file storage
+
+Local development uses SeaweedFS as a stand-in for Amazon S3. It replaced MinIO, whose public container images were withdrawn in September 2026, which broke fresh installs. The application only uses the standard S3 API, so no application code changed. CI starts the whole Docker setup on every push and once a week, to catch another image disappearing.
+
 ## Operations and remaining validation
 
 Request metadata logs include a generated request ID, route template, response status and elapsed time, without query strings, cookies, credentials or document content. The same ID is returned in `X-Request-ID`. This supports correlation, not full distributed tracing. CloudWatch handles logs, gateway metrics and task metrics; alarms include unhealthy API targets and low database storage. Incident notification and queue dashboards still need account setup.
